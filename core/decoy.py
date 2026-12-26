@@ -144,22 +144,6 @@ EMPLOYEE_ACCOUNTS = {
     "omar.hr": ("Hr@12345", "Omar Khaled", "HR"),
 }
 
-# هدف -> (اسم ملف الطُعم, الأعمدة, الصفوف, رقم عمود القيمة المُبصمة)
-DATASETS = {
-    "salaries": ("salaries_2026.csv",
-                 ["id", "name", "department", "title", "salary_egp"],
-                 EMPLOYEES, 4),
-    "passwords": ("system_access_list.csv",
-                  ["id", "username", "system", "password", "pin"],
-                  CREDENTIALS, 4),
-    "customers": ("customers_accounts.csv",
-                  ["id", "name", "sector", "balance_egp"],
-                  CUSTOMERS, 3),
-    "finance": ("finance_reports_2026.csv",
-                ["id", "item", "quarter", "amount_egp"],
-                FINANCE, 3),
-}
-
 # القسم المالك لكل مجموعة حساسة: الموظف يفتح ملفات قسمه فقط
 DATASET_DEPARTMENT = {
     "salaries": "HR", "passwords": "IT",
@@ -172,6 +156,25 @@ def employee_department(username):
     return account[2] if account else None
 
 
+# هدف -> (اسم ملف الطُعم, الأعمدة, الصفوف, أرقام الأعمدة المُبصمة)
+# عمود رقمي ثانٍ يُشتق بقيم غير مقرّبة، والبصمة على العمودين معًا
+DATASETS = {
+    "salaries": ("salaries_2026.csv",
+                 ["id", "name", "department", "title", "salary_egp",
+                  "allowance_egp"],
+                 EMPLOYEES, [4, 5]),
+    "passwords": ("system_access_list.csv",
+                  ["id", "username", "system", "password", "pin",
+                   "access_code"],
+                  CREDENTIALS, [4, 5]),
+    "customers": ("customers_accounts.csv",
+                  ["id", "name", "sector", "balance_egp", "credit_egp"],
+                  CUSTOMERS, [3, 4]),
+    "finance": ("finance_reports_2026.csv",
+                ["id", "item", "quarter", "amount_egp", "provision_egp"],
+                FINANCE, [3, 4]),
+}
+
 # أسماء ملفات حساسة لو طلبها المهاجم بالأمر نعرف هدفه
 SENSITIVE_FILES = {
     "salaries_2026.csv": "salaries", "salaries.csv": "salaries",
@@ -180,44 +183,116 @@ SENSITIVE_FILES = {
     "finance_reports_2026.csv": "finance", "finance.csv": "finance",
 }
 
+_CANARY_NAMES = [
+    "Nourhan Fekry", "Beshoy Adel", "Mariam Lotfy", "Karim Shawky",
+    "Dalia Nabil", "Hany Raafat", "Salma Tarek", "Omar Fathy",
+    "Rana Khalil", "Tamer Aziz", "Heba Samir", "Yara Mostafa",
+]
+
+
+def _irregular(value, row_id, salt):
+    """قيمة أصلية غير مقرّبة: كسر مضاعفات الـ100 بشكل ثابت."""
+    return value + ((row_id * 37 + salt * 91) % 211) - 105 + \
+        (13 if value % 100 == 0 else 0)
+
+
+def _second_value(goal, row):
+    base = row[-1]
+    return _irregular(int(base * 0.17) + 317, row[0], 7)
+
+
+def _full_row(goal, row):
+    """صف كامل بقيم أصلية غير مقرّبة وعمود رقمي ثانٍ."""
+    row = list(row)
+    row[-1] = _irregular(row[-1], row[0], 3)
+    row.append(_second_value(goal, row))
+    return row
+
+
+def _canary_rows(goal, seed):
+    """صفا طُعم مميزان لكل نسخة: اسم وقيم تختلف باختلاف البذرة."""
+    import hashlib
+    digest = hashlib.sha256(f"{seed}:{goal}:canary".encode()).digest()
+    rows = []
+    for i in range(2):
+        name = _CANARY_NAMES[digest[i] % len(_CANARY_NAMES)]
+        row_id = 900 + digest[2 + i] % 80 + i * 100
+        if goal == "salaries":
+            row = [row_id, name, "Operations", "Coordinator",
+                   13000 + digest[4 + i] * 17, 2100 + digest[6 + i] * 11]
+        elif goal == "passwords":
+            row = [row_id, name.lower().replace(" ", "."),
+                   "Archive", "Arc!Fake#" + str(100 + digest[4 + i]),
+                   3000 + digest[5 + i] * 13, 7000 + digest[6 + i] * 7]
+        elif goal == "customers":
+            row = [row_id, name + " Trading", "Retail",
+                   40000 + digest[4 + i] * 311, 9000 + digest[6 + i] * 97]
+        else:
+            row = [row_id, name + " Provision", "2026",
+                   90000 + digest[4 + i] * 733, 12000 + digest[6 + i] * 61]
+        row[-2] = _irregular(row[-2], row_id, 5)
+        row[-1] = _irregular(row[-1], row_id, 11)
+        rows.append((f"canary-{i + 1}", row))
+    return rows
+
 
 def build_decoy(goal, seed):
     """
-    يبني ملف الطُعم المناسب للهدف مع بصمة موزعة في القيم.
-    يرجع (filename, csv_text, registry_rows) حيث registry_rows تُحفظ
-    داخليًا فقط في جدول data_copies لربط النسخة بجلستها.
+    يبني ملف الطُعم: بصمة موقعة على عمودين رقميين + صفا طُعم.
+    يرجع (filename, csv_text, registry_rows) تُحفظ داخليًا فقط.
     """
     filename, columns, rows, marked_idx = DATASETS[goal]
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(columns)
     registry = []
-    for row in rows:
+    all_rows = [(str(r[0]), _full_row(goal, r)) for r in rows]
+    all_rows += _canary_rows(goal, seed)
+    for row_key, row in all_rows:
         row = list(row)
-        original = row[marked_idx]
-        marked = fingerprint.mark_value(seed, goal, row[0], original)
-        row[marked_idx] = marked
+        for idx in marked_idx:
+            original = row[idx]
+            marked = fingerprint.mark_value(
+                seed, goal, row_key, original, columns[idx])
+            row[idx] = marked
+            registry.append({
+                "dataset": goal, "filename": filename,
+                "row_key": row_key, "row_name": str(row[1]),
+                "field": columns[idx],
+                "original_value": float(original),
+                "marked_value": float(marked),
+            })
         writer.writerow(row)
-        registry.append({
-            "dataset": goal, "filename": filename,
-            "row_key": str(row[0]), "row_name": str(row[1]),
-            "field": columns[marked_idx],
-            "original_value": float(original), "marked_value": float(marked),
-        })
     return filename, out.getvalue(), registry
 
 
 def rebuild_copy(dataset, registry_rows):
-    """يعيد بناء نص نسخة محفوظة من سجل البصمات (للعرض في لوحة الأدمن)."""
+    """يعيد بناء نص نسخة محفوظة من سجل البصمات (للعرض والتنزيل)."""
     filename, columns, rows, marked_idx = DATASETS[dataset]
-    marked_by_key = {r["row_key"]: r["marked_value"] for r in registry_rows}
+    marked = {(r["row_key"], r["field"]): r["marked_value"]
+              for r in registry_rows}
+    names = {r["row_key"]: r["row_name"] for r in registry_rows}
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(columns)
-    for row in rows:
+    base_rows = [(str(r[0]), _full_row(dataset, r)) for r in rows]
+    canary_keys = sorted({k for k in names if k.startswith("canary")})
+    for key in canary_keys:
+        # قالب صف الطُعم يُبنى من اسمه المحفوظ وقيمه المُبصمة
+        if dataset == "salaries":
+            row = [0, names[key], "Operations", "Coordinator", 0, 0]
+        elif dataset == "passwords":
+            row = [0, names[key], "Archive", "Arc!Fake#000", 0, 0]
+        elif dataset == "customers":
+            row = [0, names[key], "Retail", 0, 0]
+        else:
+            row = [0, names[key], "2026", 0, 0]
+        base_rows.append((key, row))
+    for row_key, row in base_rows:
         row = list(row)
-        if str(row[0]) in marked_by_key:
-            value = marked_by_key[str(row[0])]
-            row[marked_idx] = int(value) if float(value).is_integer() else value
+        for idx in marked_idx:
+            value = marked.get((row_key, columns[idx]))
+            if value is not None:
+                row[idx] = int(value) if float(value).is_integer() else value
         writer.writerow(row)
     return filename, out.getvalue()

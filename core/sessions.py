@@ -278,7 +278,7 @@ class Store:
         with self.db() as conn:
             rows = conn.execute(
                 "SELECT dataset, filename, MAX(opened) AS opened,"
-                " MAX(downloaded) AS downloaded, COUNT(*) AS rows_count"
+                " MAX(downloaded) AS downloaded, COUNT(DISTINCT row_key) AS rows_count"
                 " FROM data_copies WHERE session_id = ?"
                 " GROUP BY dataset, filename", (session_id,)).fetchall()
         return [dict(r) for r in rows]

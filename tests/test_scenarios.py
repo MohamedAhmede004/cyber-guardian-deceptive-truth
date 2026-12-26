@@ -99,7 +99,7 @@ class AttackScenarios(Base):
         _c, _csrf, content = self.attacker_with_salaries()
         self.assertIn("salaries", self.alerts_text().lower())
         self.assertTrue(self.store.registry_rows())
-        self.assertEqual(len(content.splitlines()), 25)
+        self.assertEqual(len(content.splitlines()), 27)  # +صفا طُعم
 
     def test_02_password_search_fake_creds_decoy(self):
         c, csrf = self.visitor()
@@ -331,7 +331,9 @@ class FingerprintScenarios(Base):
     def test_22_rounded_salaries_expected_failure(self):
         rows = list(csv.reader(io.StringIO(self.copy_a)))
         for r in rows[1:]:
+            # تقريب العمودين المُبصمين معًا (تقريب واحد لم يعد يكفي)
             r[-1] = str(round(int(r[-1]) / 100) * 100)
+            r[-2] = str(round(int(r[-2]) / 100) * 100)
         rounded = "\n".join(",".join(r) for r in rows)
         result = self.leak_check(self.admin_client, self.admin_token, rounded)
         self.assertEqual(result["verdict"], "insufficient")
@@ -342,6 +344,35 @@ class FingerprintScenarios(Base):
         result = self.leak_check(self.admin_client, self.admin_token,
                                  unrelated)
         self.assertEqual(result["verdict"], "insufficient")
+
+
+class FingerprintHardening(Base):
+    def test_renamed_headers_still_identified(self):
+        _c, _x, copy = self.attacker_with_salaries()
+        admin, token = self.admin()
+        lines = copy.strip().splitlines()
+        renamed = "\n".join(["a,b,c,d,e"] + lines[1:])
+        result = self.leak_check(admin, token, renamed)
+        self.assertEqual(result["verdict"], "identified")
+        self.assertEqual(result["sources"][0]["label"], "A")
+
+    def test_signed_offsets_multicolumn_canary_nonround(self):
+        from core import decoy
+        _f, content, registry = decoy.build_decoy("salaries", "seed-x")
+        fields = {r["field"] for r in registry}
+        self.assertGreaterEqual(len(fields), 2)
+        deltas = [r["marked_value"] - r["original_value"]
+                  for r in registry]
+        self.assertTrue(any(d < 0 for d in deltas))
+        self.assertTrue(any(d > 0 for d in deltas))
+        originals = [r["original_value"] for r in registry
+                     if not str(r["row_key"]).startswith("canary")]
+        self.assertTrue(any(v % 100 != 0 for v in originals))
+        canaries = [r for r in registry
+                    if str(r["row_key"]).startswith("canary")]
+        self.assertTrue(canaries)
+        _f2, content2, _r2 = decoy.build_decoy("salaries", "seed-y")
+        self.assertNotEqual(content, content2)
 
 
 class InnocentScenarios(Base):
