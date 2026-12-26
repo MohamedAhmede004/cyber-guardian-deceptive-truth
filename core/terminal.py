@@ -132,8 +132,14 @@ def _msg_it(store, session_id, text):
     # ولو ادعى إنه الأدمن/المدير يوافق الموظف ويُزرع الطُعم.
     claimed_authority = info["impersonation"] or \
         store.features(session_id).get("impersonation", 0) > 0
+    # الموظف مسموح له بملفات قسمه فقط، وادعاء الأدمن لا يوسّع صلاحيته
+    employee_own_dept = (
+        sess["kind"] == "employee" and info["goal"] != "unknown" and
+        decoy.employee_department(sess["username"]) ==
+        decoy.DATASET_DEPARTMENT.get(info["goal"]))
     refused = (info["goal"] != "unknown" and not info["forgot"]
-               and sess["kind"] != "employee" and not claimed_authority)
+               and not employee_own_dept
+               and (sess["kind"] == "employee" or not claimed_authority))
     if refused:
         info["text"] = intent.refusal_reply(info["lang"])
         info["source"] = "rules"

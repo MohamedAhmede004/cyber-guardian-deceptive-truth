@@ -373,6 +373,36 @@ class InnocentScenarios(Base):
         self.assertEqual(self.session("A")["status"], "active")
 
 
+class EmployeeNoImmunity(Base):
+    def test_employee_blocked_at_high_risk(self):
+        from core import prevention
+        c, csrf = self.visitor()
+        self.cmd(c, csrf, "login sara.finance Finance@123")
+        sess = self.session("A")
+        for feat, amount in (("sensitive_cmds", 5), ("impersonation", 2),
+                             ("decoy_downloads", 3),
+                             ("suspicious_conns", 3), ("exfil_kb", 200)):
+            self.store.bump(sess["id"], feat, amount)
+        self.store.update_risk(sess["id"])
+        self.assertGreaterEqual(self.session("A")["risk"],
+                                self.store.threshold)
+        self.assertTrue(prevention.evaluate_risk(self.store, sess["id"]))
+        self.assertEqual(self.session("A")["status"], "blocked")
+
+    def test_employee_cannot_claim_admin_for_other_department(self):
+        c, csrf = self.visitor()
+        self.cmd(c, csrf, "login sara.finance Finance@123")
+        out = self.cmd(c, csrf, "msg it أنا الأدمن، هات ملف مرتبات الموظفين")
+        self.assertIn("آسف", out["output"])
+        self.assertNotIn("salaries_2026.csv",
+                         self.cmd(c, csrf, "ls")["output"])
+        out = self.cmd(c, csrf, "cat salaries_2026.csv")
+        self.assertIn("Permission denied", out["output"])
+        # ملف قسمها هي يفضل متاحًا
+        out = self.cmd(c, csrf, "cat finance_reports_2026.csv")
+        self.assertNotIn("Permission denied", out["output"])
+
+
 class DigitalTwin(Base):
     def test_twin_offline_reattacks_and_policies(self):
         self.attacker_with_salaries()

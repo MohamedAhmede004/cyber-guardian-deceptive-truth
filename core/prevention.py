@@ -7,7 +7,7 @@
 - محاولة إرسال ملف طُعم لعنوان خارجي، أو
 - تجاوز مجموع البيانات الخارجة حد التسريب المجزأ (30KB).
 كل المنع والعزل محاكاة مسجلة، لا يمس أي جهاز أو شبكة حقيقية.
-الموظف البريء لا يُقفل بسبب الخطورة وحدها.
+لا حصانة لأي نوع جلسة: الموظف الذي تتجاوز خطورته الحد يُقفل أيضًا.
 """
 import json
 
@@ -33,9 +33,9 @@ def block_session(store, session_id, reason):
 
 
 def evaluate_risk(store, session_id):
-    """بعد كل فعل: لو تجاوزت الخطورة الحد نقفل (غير الموظفين فقط)."""
+    """بعد كل فعل: لو تجاوزت الخطورة الحد نقفل، أيًا كان نوع الجلسة."""
     sess = store.get_session(session_id)
-    if not sess or sess["status"] == "blocked" or sess["kind"] == "employee":
+    if not sess or sess["status"] == "blocked":
         return False
     if sess["risk"] >= store.threshold:
         return block_session(
