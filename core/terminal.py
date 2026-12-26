@@ -6,6 +6,7 @@
 السيرفر ويرد بنص جاهز، مع تسجيل وتنبيه وخطورة ومنع محاكاة داخليًا.
 الردود الظاهرة للزائر محايدة تمامًا ولا تكشف طبيعة النظام.
 """
+import json
 import os
 import re
 import time
@@ -262,10 +263,9 @@ def _send(store, session_id, args):
     internal = address.endswith("@nilesoft.local") or \
         address.endswith(".nilesoft.local")
     if internal:
-        store.event(session_id, "network",
-                    '{"destination": "%s", "bytes_out": %d, '
-                    '"suspicious": false, "note": "internal mail"}'
-                    % (address, nbytes))
+        store.event(session_id, "network", json.dumps({
+            "destination": address, "bytes_out": nbytes,
+            "suspicious": False, "note": "internal mail"}))
         return f"Sent {filename} to {address} ({nbytes} bytes)."
     blocked, _total = prevention.exfiltrate(
         store, session_id, address, nbytes, is_decoy_file=(kind == "decoy"))
@@ -304,7 +304,8 @@ def handle_upload(store, session_id, filename, text):
                         f"session {src['label'] if src else '?'} "
                         f"({source['match_pct']}% match)")
             break
-    return f"File received: {safe_name} ({len(text)} bytes). Saved to home."
+    return (f"File received: {safe_name} ({len(text)} bytes). "
+            "Checked and not stored.")
 
 
 def run_command(store, session_id, command):

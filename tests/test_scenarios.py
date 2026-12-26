@@ -511,6 +511,25 @@ class DigitalTwin(Base):
                             for n in names))
 
 
+class SmallFixes(Base):
+    def test_send_internal_json_not_injectable(self):
+        import json as _json
+        c, csrf = self.visitor()
+        self.cmd(c, csrf, 'send meeting_notes.txt '
+                          'a"@nilesoft.local')
+        events = self.store.events_for(self.session("A")["id"],
+                                       type_="network")
+        self.assertTrue(events)
+        parsed = _json.loads(events[0]["detail"])  # JSON صالح دائمًا
+        self.assertIn("destination", parsed)
+
+    def test_upload_message_honest_not_saved(self):
+        c, csrf = self.visitor()
+        out = self.upload(c, csrf, "notes.csv", "id,name\n1,x\n")
+        self.assertNotIn("Saved to home", out["output"])
+        self.assertIn("not stored", out["output"])
+
+
 class OpsAndAcceptance(Base):
     def test_28_ollama_down_rules_reply(self):
         c, csrf = self.visitor()
