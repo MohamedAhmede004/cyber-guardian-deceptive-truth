@@ -93,9 +93,23 @@
         <div class="stat"><b>{{ metrics['missed_attacks'] }}</b><span>{{ t('missed') }}</span></div>
       </div>
       <p class="muted small">{{ t('train_size') }}: {{ metrics['train_size'] }} ·
+        {{ t('validation_size') }}: {{ metrics['validation_size'] }} ·
         {{ t('test_size') }}: {{ metrics['test_size'] }} ·
         {{ t('threshold') }}: {{ '%.0f%%'|format(metrics['threshold']*100) }}</p>
       <p class="muted small">{{ t('synthetic_note') }}</p>
+      <h3>{{ t('baseline_comparison') }}</h3>
+      <div class="table-scroll"><table>
+        <tr><th>{{ t('method') }}</th><th>{{ t('precision') }}</th>
+            <th>{{ t('recall') }}</th><th>{{ t('false_alarms') }}</th>
+            <th>{{ t('missed') }}</th></tr>
+        {% for name, entry in comparison.items() %}
+        <tr><td>{{ t('cmp_' + name) }}</td>
+          <td>{{ '%.3f'|format(entry['precision']) }}</td>
+          <td>{{ '%.3f'|format(entry['recall']) }}</td>
+          <td>{{ entry['false_alarms'] }}</td>
+          <td>{{ entry['missed_attacks'] }}</td></tr>
+        {% endfor %}
+      </table></div>
       <h3>{{ t('what_if') }}</h3>
       <div class="table-scroll"><table>
         <tr><th>{{ t('threshold') }}</th><th>{{ t('precision') }}</th>

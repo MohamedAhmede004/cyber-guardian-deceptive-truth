@@ -128,5 +128,12 @@
  "twin_exfil": "التسريب",
  "twin_progress": "وصل لخطوة",
  "twin_risk": "الخطورة",
- "twin_blocked_at": "اتوقف عند"
+ "twin_blocked_at": "اتوقف عند",
+ "validation_size": "التحقق",
+ "baseline_comparison": "مقارنة بقواعد بسيطة (نفس مجموعة الاختبار)",
+ "method": "الطريقة",
+ "cmp_model": "النموذج",
+ "cmp_rule_exfil_kb_gt_3": "قاعدة: نقل > 3KB",
+ "cmp_rule_decoy_or_impersonation": "قاعدة: طُعم أو انتحال",
+ "cmp_rule_sensitive_cmds_ge_3": "قاعدة: أوامر حساسة >= 3"
 }

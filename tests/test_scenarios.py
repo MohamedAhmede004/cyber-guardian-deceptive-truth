@@ -680,7 +680,20 @@ class OpsAndAcceptance(Base):
     def test_ml_metrics_and_what_if(self):
         metrics = self.store.model.metrics
         self.assertEqual(metrics["train_size"], 1000)
+        self.assertEqual(metrics["validation_size"], 500)
         self.assertEqual(metrics["test_size"], 500)
+        # الحد مختار على validation فقط ومُعلن
+        self.assertIn("chosen_threshold", metrics)
+        self.assertEqual(metrics["threshold"],
+                         metrics["chosen_threshold"])
+        # مقارنة صريحة بقواعد بسيطة على مجموعة الاختبار نفسها
+        comparison = self.store.model.comparison
+        self.assertIn("model", comparison)
+        self.assertIn("rule_exfil_kb_gt_3", comparison)
+        for entry in comparison.values():
+            for key in ("precision", "recall", "false_alarms",
+                        "missed_attacks"):
+                self.assertIn(key, entry)
         for key in ("precision", "recall", "false_alarms",
                     "missed_attacks"):
             self.assertIn(key, metrics)

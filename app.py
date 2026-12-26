@@ -142,7 +142,8 @@ def create_app(db_path=None, overrides=None, env_path=None):
     store = Store(
         db_path or os.environ.get(
             "DB_PATH", os.path.join(BASE, "data", "cyber_guardian.db")),
-        threshold=float(os.environ.get("RISK_THRESHOLD", "0.75")))
+        threshold=(float(os.environ["RISK_THRESHOLD"])
+                   if os.environ.get("RISK_THRESHOLD") else None))
     app.config["STORE"] = store
 
     translations = {}
@@ -370,6 +371,7 @@ def create_app(db_path=None, overrides=None, env_path=None):
         context.update({
             "csrf": csrf_token(request.cookies.get("aid", "")),
             "metrics": store.model.metrics,
+            "comparison": store.model.comparison,
             "what_if": store.model.what_if(),
             "break_copy": break_copy_text(),
         })

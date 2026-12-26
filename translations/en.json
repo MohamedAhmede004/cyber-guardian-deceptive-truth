@@ -128,5 +128,12 @@
  "twin_exfil": "Exfiltration",
  "twin_progress": "Reached step",
  "twin_risk": "Risk",
- "twin_blocked_at": "Stopped at"
+ "twin_blocked_at": "Stopped at",
+ "validation_size": "Validation",
+ "baseline_comparison": "Simple-rule baselines (same test set)",
+ "method": "Method",
+ "cmp_model": "Model",
+ "cmp_rule_exfil_kb_gt_3": "Rule: transfer > 3KB",
+ "cmp_rule_decoy_or_impersonation": "Rule: decoy or impersonation",
+ "cmp_rule_sensitive_cmds_ge_3": "Rule: sensitive cmds >= 3"
 }

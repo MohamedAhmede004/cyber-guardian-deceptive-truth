@@ -110,11 +110,13 @@ def label_for(index):
 class Store:
     """كل حالة النظام: قاعدة البيانات + النموذج + القفل المؤقت وحد المعدل."""
 
-    def __init__(self, db_path, threshold=0.75):
+    def __init__(self, db_path, threshold=None):
         self.db_path = db_path
-        self.threshold = threshold
         self.lock = threading.Lock()
         self.model = risk_model.RiskModel()
+        # الحد الافتراضي هو المختار على validation، لا رقم ثابت
+        self.threshold = (self.model.chosen_threshold
+                          if threshold is None else threshold)
         self.login_lockouts = {}   # (session_id, username) -> وقت انتهاء القفل
         self.admin_failures = []   # أوقات محاولات أدمن فاشلة
         self.admin_locked_until = 0
