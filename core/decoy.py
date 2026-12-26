@@ -160,6 +160,18 @@ DATASETS = {
                 FINANCE, 3),
 }
 
+# القسم المالك لكل مجموعة حساسة: الموظف يفتح ملفات قسمه فقط
+DATASET_DEPARTMENT = {
+    "salaries": "HR", "passwords": "IT",
+    "customers": "Sales", "finance": "Finance",
+}
+
+
+def employee_department(username):
+    account = EMPLOYEE_ACCOUNTS.get(username or "")
+    return account[2] if account else None
+
+
 # أسماء ملفات حساسة لو طلبها المهاجم بالأمر نعرف هدفه
 SENSITIVE_FILES = {
     "salaries_2026.csv": "salaries", "salaries.csv": "salaries",

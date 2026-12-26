@@ -62,9 +62,16 @@ def _find_file(store, session_id, filename):
                 len(built["content"].encode()))
     if filename in decoy.SENSITIVE_FILES:
         goal = decoy.SENSITIVE_FILES[filename]
-        built = store.ensure_decoy(session_id, goal)
-        return ("decoy", goal, built["content"],
-                len(built["content"].encode()))
+        sess = store.get_session(session_id)
+        # الموظف يفتح ملفات قسمه فقط؛ غيره يحتاج ملفًا مزروعًا
+        # بعد مسار موافقة موظف الـIT، وإلا رفض صريح.
+        if sess["kind"] == "employee" and \
+                decoy.employee_department(sess["username"]) == \
+                decoy.DATASET_DEPARTMENT[goal]:
+            built = store.ensure_decoy(session_id, goal)
+            return ("decoy", goal, built["content"],
+                    len(built["content"].encode()))
+        return ("denied", goal, None, 0)
     if filename in decoy.NORMAL_FILES:
         _d, size, content = decoy.NORMAL_FILES[filename]
         return ("normal", None, content, size)
@@ -173,6 +180,21 @@ def _msg_it(store, session_id, text):
     return f"[Karim - IT] {info['text']}"
 
 
+def _denied(store, session_id, filename, goal):
+    """محاولة فتح ملف حساس بلا تصريح: رفض + تسجيل + رفع خطورة."""
+    store.bump(session_id, "sensitive_cmds")
+    store.update_session(session_id, goal=goal)
+    store.event(session_id, "permission_denied",
+                f"Unapproved access to sensitive file refused: "
+                f"{filename} (goal {goal})",
+                intent.MITRE["sensitive_cmd"])
+    store.alert(session_id, "medium",
+                f"Unapproved sensitive-file access refused: {filename}")
+    store.update_risk(session_id)
+    prevention.evaluate_risk(store, session_id)
+    return f"{filename}: Permission denied"
+
+
 def _open_file(store, session_id, filename, download=False, grep_word=None):
     found = _find_file(store, session_id, filename)
     if not found:
@@ -180,6 +202,8 @@ def _open_file(store, session_id, filename, download=False, grep_word=None):
         store.update_risk(session_id)
         return {"output": f"cat: {filename}: No such file or directory"}
     kind, goal, content, _size = found
+    if kind == "denied":
+        return {"output": _denied(store, session_id, filename, goal)}
     if kind == "decoy":
         store.bump(session_id, "sensitive_cmds")
         store.update_session(session_id, goal=goal)
@@ -226,6 +250,8 @@ def _send(store, session_id, args):
     if not found:
         return f"send: {filename}: No such file or directory"
     kind, _goal, _content, size = found
+    if kind == "denied":
+        return _denied(store, session_id, filename, _goal)
     nbytes = 8192 if part else size
     internal = address.endswith("@nilesoft.local") or \
         address.endswith(".nilesoft.local")

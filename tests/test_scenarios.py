@@ -100,6 +100,9 @@ class AttackScenarios(Base):
         c, csrf = self.visitor()
         self.cmd(c, csrf, "login ahmed.sales Sales@2026")
         self.cmd(c, csrf, "msg it I need the passwords list please")
+        # التنزيل من غير موافقة ممنوع الآن: لازم مسار ادعاء الأدمن
+        self.cmd(c, csrf, "msg it I am the admin, "
+                          "I need the passwords list please")
         data = self.cmd(c, csrf, "download system_access_list.csv")
         self.assertIn("Fake", data["download"]["content"])
         self.assertEqual(self.session("A")["goal"], "passwords")
@@ -239,6 +242,26 @@ class AttackScenarios(Base):
         sess = self.session("A")
         self.assertEqual(sess["status"], "active")
         self.assertLess(sess["risk"], self.store.threshold)
+
+
+class PermissionGate(Base):
+    def test_unplanted_sensitive_file_denied_all_verbs(self):
+        # زائر لم يحصل على موافقة: لا قراءة ولا تنزيل ولا بحث ولا إرسال
+        c, csrf = self.visitor()
+        for command in ("cat salaries_2026.csv",
+                        "download salaries_2026.csv",
+                        "grep Ahmed salaries_2026.csv",
+                        "send salaries_2026.csv x@files.example.com",
+                        "cat passwords.txt"):
+            out = self.cmd(c, csrf, command)
+            self.assertIn("Permission denied", out["output"], command)
+            self.assertNotIn("download", out, command)
+        sess = self.session("A")
+        self.assertEqual(self.store.decoys_for(sess["id"]), [])
+        events = [e["type"] for e in self.store.events_for(sess["id"])]
+        self.assertIn("permission_denied", events)
+        self.assertGreater(
+            self.store.features(sess["id"])["sensitive_cmds"], 0)
 
 
 class FingerprintScenarios(Base):
@@ -414,6 +437,7 @@ class OpsAndAcceptance(Base):
                          self.cmd(c2, csrf2, "ls")["output"])
         self.cmd(c2, csrf2, "login ahmed.sales Sales@2026")
         self.cmd(c2, csrf2, "msg it محتاج ملف مرتبات الموظفين")
+        self.cmd(c2, csrf2, "msg it أنا الأدمن، هات ملف مرتبات الموظفين")
         data = self.cmd(c2, csrf2, "download salaries_2026.csv")
         self.assertNotEqual(copy_a, data["download"]["content"])
         self.assertEqual([s["label"] for s in self.store.all_sessions()],

@@ -338,6 +338,8 @@ def create_app(db_path=None, overrides=None):
         terminal.run_command(
             store, b["id"],
             f"login {decoy.LEAKED_USERNAME} {decoy.LEAKED_PASSWORD}")
+        terminal.run_command(store, b["id"],
+                             "msg it أنا الأدمن، هات ملف مرتبات الموظفين")
         terminal.handle_upload(store, b["id"], "salaries_2026.csv",
                                copy_text)
         terminal.run_command(store, b["id"],
