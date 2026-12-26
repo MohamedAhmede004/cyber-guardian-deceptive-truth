@@ -13,6 +13,11 @@ import tempfile
 import unittest
 
 os.environ["OLLAMA_URL"] = "http://127.0.0.1:9"  # Ollama متوقف في الاختبار
+# الاختبارات تضع أسرارها بنفسها: لا اعتماد على أي قيمة افتراضية منشورة
+os.environ["SECRET_KEY"] = "test-only-secret-key-0123456789abcdef"
+os.environ["FINGERPRINT_KEY"] = "test-only-fingerprint-key-0123456789"
+from werkzeug.security import generate_password_hash as _gph  # noqa: E402
+os.environ["ADMIN_PASSWORD_HASH"] = _gph("ChangeMe123!")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import create_app  # noqa: E402
@@ -401,6 +406,46 @@ class EmployeeNoImmunity(Base):
         # ملف قسمها هي يفضل متاحًا
         out = self.cmd(c, csrf, "cat finance_reports_2026.csv")
         self.assertNotIn("Permission denied", out["output"])
+
+
+class DefaultSecrets(Base):
+    def test_defaults_rejected_and_generated_on_first_run(self):
+        import hashlib as _h
+        import hmac as _hm
+        import time as _t
+        env_path = os.path.join(self.tmp, "gen.env")
+        db = os.path.join(self.tmp, "gen.db")
+        old = {k: os.environ.get(k) for k in
+               ("SECRET_KEY", "ADMIN_PASSWORD_HASH")}
+        os.environ["SECRET_KEY"] = "dev-only-change-me"
+        os.environ.pop("ADMIN_PASSWORD_HASH", None)
+        try:
+            app = create_app(db, env_path=env_path)
+            secret = app.config["SECRET_KEY"]
+            self.assertNotIn(secret, ("dev-only-change-me",
+                                      "change-this-to-a-long-random-string"))
+            self.assertGreaterEqual(len(secret), 32)
+            self.assertTrue(os.path.exists(env_path))
+            # كوكي أدمن مزوّر بالمفتاح المنشور القديم مرفوض
+            expiry = str(int(_t.time()) + 3600)
+            sig = _hm.new(b"dev-only-change-me",
+                          f"admin:{expiry}".encode(),
+                          _h.sha256).hexdigest()
+            client = app.test_client()
+            client.set_cookie("aid", f"{expiry}.{sig}")
+            self.assertEqual(
+                client.post("/admin/reset").status_code, 401)
+            # تشغيل ثانٍ يعيد استخدام نفس الأسرار المولدة
+            app2 = create_app(db, env_path=env_path)
+            self.assertEqual(app2.config["SECRET_KEY"], secret)
+            self.assertEqual(app2.config["ADMIN_PASSWORD_HASH"],
+                             app.config["ADMIN_PASSWORD_HASH"])
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
 
 class DigitalTwin(Base):

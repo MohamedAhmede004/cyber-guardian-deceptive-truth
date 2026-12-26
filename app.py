@@ -18,21 +18,36 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 import time
 
 from flask import (Flask, abort, jsonify, make_response, redirect,
                    render_template, request)
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from core import decoy, fingerprint, intent, report, terminal, twin
 from core.sessions import Store
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-# hash افتراضي لكلمة ChangeMe123! — غيّره في .env قبل أي عرض
-DEFAULT_ADMIN_HASH = (
+# قيم منشورة/افتراضية مرفوضة دائمًا: لا تُستخدم أبدًا كمفتاح أو كلمة سر
+KNOWN_DEFAULT_SECRETS = {
+    "dev-only-change-me", "change-this-to-a-long-random-string", "",
+}
+KNOWN_DEFAULT_HASHES = {
     "scrypt:32768:8:1$QTQI8rPXJsEknzWu$"
     "8a2800df52e185516a4a609e52b97e35447cbefdfcef0e2f400b0d2128564b5be8443"
-    "da6aaa9d9a54ad399b51e6cf5740e712c3c912cba755da96bb5c98775f7")
+    "da6aaa9d9a54ad399b51e6cf5740e712c3c912cba755da96bb5c98775f7",
+}
+
+
+def _valid_secret(value):
+    return bool(value) and value not in KNOWN_DEFAULT_SECRETS \
+        and len(value) >= 32
+
+
+def _valid_hash(value):
+    return bool(value) and value not in KNOWN_DEFAULT_HASHES \
+        and ("$" in value)
 
 
 def load_env(path=None):
@@ -49,14 +64,75 @@ def load_env(path=None):
             os.environ.setdefault(key.strip(), value.strip())
 
 
-def create_app(db_path=None, overrides=None):
-    load_env()
+def resolve_secrets(env_path):
+    """
+    أسرار التشغيل: من البيئة إن كانت صالحة، وإلا توليد عشوائي في
+    أول تشغيل وحفظه في ملف .env المحلي (صلاحيات 600) مع طباعة
+    كلمة سر الأدمن المولدة مرة واحدة. القيم الافتراضية المنشورة
+    مرفوضة وتُستبدل.
+    """
+    load_env(env_path)
+    secret = os.environ.get("SECRET_KEY", "")
+    admin_hash = os.environ.get("ADMIN_PASSWORD_HASH", "")
+    fingerprint_key = os.environ.get("FINGERPRINT_KEY", "")
+    if _valid_secret(secret) and _valid_hash(admin_hash) \
+            and _valid_secret(fingerprint_key):
+        return secret, admin_hash, fingerprint_key
+    generated_password = None
+    if not _valid_secret(secret):
+        secret = secrets.token_hex(32)
+    if not _valid_secret(fingerprint_key):
+        fingerprint_key = secrets.token_hex(32)
+    if not _valid_hash(admin_hash):
+        generated_password = secrets.token_urlsafe(12)
+        admin_hash = generate_password_hash(generated_password)
+    lines = [
+        "# Generated on first run - keep private, never commit.",
+        f"SECRET_KEY={secret}",
+        f"ADMIN_PASSWORD_HASH={admin_hash}",
+        f"FINGERPRINT_KEY={fingerprint_key}",
+        f"RISK_THRESHOLD={os.environ.get('RISK_THRESHOLD', '0.75')}",
+        "OLLAMA_URL=http://localhost:11434",
+        "OLLAMA_MODEL=llama3.2:3b",
+        "",
+    ]
+    with open(env_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    try:
+        os.chmod(env_path, 0o600)
+    except OSError:
+        pass
+    os.environ["SECRET_KEY"] = secret
+    os.environ["ADMIN_PASSWORD_HASH"] = admin_hash
+    os.environ["FINGERPRINT_KEY"] = fingerprint_key
+    if generated_password:
+        print("=" * 60)
+        print("First run: generated admin password (save it now, "
+              "shown once):")
+        print(f"  Admin password: {generated_password}")
+        print(f"  Secrets saved to: {env_path}")
+        print("=" * 60)
+    return secret, admin_hash, fingerprint_key
+
+
+def create_app(db_path=None, overrides=None, env_path=None):
+    overrides = overrides or {}
+    if "SECRET_KEY" in overrides and "ADMIN_PASSWORD_HASH" in overrides:
+        secret = overrides["SECRET_KEY"]
+        admin_hash = overrides["ADMIN_PASSWORD_HASH"]
+        fingerprint_key = overrides.get(
+            "FINGERPRINT_KEY", secrets.token_hex(32))
+    else:
+        secret, admin_hash, fingerprint_key = resolve_secrets(
+            env_path or os.environ.get(
+                "CG_ENV_PATH", os.path.join(BASE, ".env")))
+    os.environ.setdefault("FINGERPRINT_KEY", fingerprint_key)
     app = Flask(__name__, template_folder=os.path.join(BASE, "templates"),
                 static_folder=os.path.join(BASE, "static"))
     app.config.update(
-        SECRET_KEY=os.environ.get("SECRET_KEY", "dev-only-change-me"),
-        ADMIN_PASSWORD_HASH=os.environ.get("ADMIN_PASSWORD_HASH",
-                                           DEFAULT_ADMIN_HASH),
+        SECRET_KEY=secret,
+        ADMIN_PASSWORD_HASH=admin_hash,
+        FINGERPRINT_KEY=fingerprint_key,
         MAX_CONTENT_LENGTH=1024 * 1024,  # حد حجم الرفع 1MB
         RATE_LIMIT=120,                  # طلبات/دقيقة لكل جلسة
     )
