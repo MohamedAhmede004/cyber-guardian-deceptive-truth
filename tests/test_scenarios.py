@@ -485,7 +485,11 @@ class DigitalTwin(Base):
         sess = self.session("A")
         analysis = twin.analyze(self.store, sess["id"])
         self.assertTrue(analysis["offline"])
-        self.assertEqual(analysis["simulations"], 216)
+        # عدد حقيقي بلا تكرار: كل سيناريو بصمة سمات مختلفة
+        self.assertLess(analysis["simulations"], 216)
+        self.assertGreater(analysis["simulations"], 0)
+        self.assertNotIn("predicted_probability", analysis)
+        self.assertEqual(analysis["suggestion_basis"], "rule_based")
         self.assertEqual(analysis["profile"]["goal"], "salaries")
         self.assertIn("impersonation", analysis["profile"]["traits"])
         self.assertEqual(analysis["predicted_next"], "exfiltration")
@@ -503,7 +507,8 @@ class DigitalTwin(Base):
             self.assertEqual(resp.status_code, 200)
         names = [p["name"] for p in self.store.policies()]
         self.assertEqual(len(names), len(set(names)))
-        self.assertTrue(any(n.startswith("Twin:") for n in names))
+        self.assertTrue(any(n.startswith("Scenario matrix:")
+                            for n in names))
 
 
 class OpsAndAcceptance(Base):

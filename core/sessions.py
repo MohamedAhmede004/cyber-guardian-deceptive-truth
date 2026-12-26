@@ -316,7 +316,7 @@ class Store:
                 "SELECT * FROM policies ORDER BY id").fetchall()]
 
     def add_policy(self, name, description):
-        """يضيف Policy مقترحة مرة واحدة (من التوأم الرقمي مثلًا)."""
+        """يضيف Policy مقترحة مرة واحدة (من مصفوفة السيناريوهات مثلًا)."""
         with self.lock, self.db() as conn:
             exists = conn.execute(
                 "SELECT COUNT(*) FROM policies WHERE name = ?",

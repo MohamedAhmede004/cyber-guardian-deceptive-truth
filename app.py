@@ -459,8 +459,8 @@ def create_app(db_path=None, overrides=None, env_path=None):
         added = sum(1 for name, desc in analysis["policies"]
                     if store.add_policy(name, desc))
         store.event(session_id, "twin_analysis",
-                    f"Digital twin ran {analysis['simulations']} "
-                    f"offline re-attacks; {added} policies proposed")
+                    f"Scenario matrix ran {analysis['simulations']} "
+                    f"unique offline scenarios; {added} policies proposed")
         return jsonify(ok=True, added=added,
                        simulations=analysis["simulations"],
                        predicted_next=analysis["predicted_next"])
