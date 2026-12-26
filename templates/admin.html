@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir }}" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf" content="{{ csrf }}">
+<title>{{ t('app_name') }} — {{ t('dashboard') }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+<script>document.documentElement.dataset.theme =
+  localStorage.getItem('cg_theme') || 'dark';</script>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">
+    <svg class="brand-mark" viewBox="0 0 24 24" fill="none"
+         stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path d="M12 3l7 3v5c0 4.6-3 7.7-7 9-4-1.3-7-4.4-7-9V6l7-3z"/>
+      <path d="M9.5 12l2 2 3.5-4"/>
+    </svg>
+    <span class="brand-text"><strong>{{ t('app_name') }}</strong>
+      <small>{{ t('tagline') }}</small></span>
+  </span>
+  <nav class="top-actions">
+    <a class="ghost-btn" href="/admin/report">{{ t('report') }}</a>
+    <button class="ghost-btn" id="themeToggle" type="button">
+      <span id="themeLabel"></span></button>
+    <button class="ghost-btn" id="langToggle" type="button">
+      {{ t('language') }}</button>
+    <a class="ghost-btn" href="/admin/logout">{{ t('sign_out') }}</a>
+  </nav>
+</header>
+
+<main class="page">
+<div class="shell">
+<aside class="rail">
+  <a href="#sessions" class="active">{{ t('sessions') }}</a>
+  <a href="#alerts">{{ t('alerts') }}</a>
+  <a href="#timeline">{{ t('timeline') }}</a>
+  <a href="#network">{{ t('network') }}</a>
+  <a href="#leak">{{ t('leak_check') }}</a>
+  <a href="#fingerprints">{{ t('fingerprints') }}</a>
+  <a href="#ml">{{ t('ml_model') }}</a>
+  <a href="#twin">{{ t('twin') }}</a>
+  <a href="#policies">{{ t('policies') }}</a>
+  <p class="rail-note">{{ t('simulation_note') }}</p>
+</aside>
+
+<div class="main-col">
+  <div class="page-head">
+    <div>
+      <h1>{{ t('dashboard') }} — {{ t('app_name') }}</h1>
+      <p class="muted small">{{ t('simulation_note') }}</p>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn secondary" id="resetBtn" type="button">
+      {{ t('reset_data') }}</button>
+    <button class="btn" id="scenarioBtn" type="button">
+      {{ t('run_scenario') }}</button>
+  </div>
+  <div id="actionResult"></div>
+
+  <div id="live">{% include "admin_fragment.html" %}</div>
+
+  <div class="grid cols-2">
+    <div class="card" id="leak">
+      <h2>{{ t('leak_check') }}</h2>
+      <form id="leakForm">
+        <label>{{ t('upload_csv') }}</label>
+        <input type="file" id="leakFile" accept=".csv,text/csv">
+        <p><button class="btn" type="submit">{{ t('check') }}</button></p>
+      </form>
+      <div id="leakResult"></div>
+      <h3>{{ t('break_fingerprint') }}</h3>
+      <p class="muted small">{{ t('break_hint') }}</p>
+      <textarea class="csv-edit" id="breakText">{{ break_copy }}</textarea>
+      <p class="flex">
+        <button class="btn small secondary" data-break="half" type="button">{{ t('delete_half') }}</button>
+        <button class="btn small secondary" data-break="five" type="button">{{ t('keep_five') }}</button>
+        <button class="btn small secondary" data-break="shuffle" type="button">{{ t('shuffle') }}</button>
+        <button class="btn small secondary" data-break="round" type="button">{{ t('round_salaries') }}</button>
+        <button class="btn small secondary" data-break="reset" type="button">{{ t('reset_copy') }}</button>
+        <button class="btn small" id="breakCheck" type="button">{{ t('check') }}</button>
+      </p>
+      <div id="breakResult"></div>
+    </div>
+
+    <div class="card" id="ml">
+      <h2>{{ t('ml_model') }}</h2>
+      <div class="stat-row">
+        <div class="stat"><b>{{ '%.3f'|format(metrics['precision']) }}</b><span>{{ t('precision') }}</span></div>
+        <div class="stat"><b>{{ '%.3f'|format(metrics['recall']) }}</b><span>{{ t('recall') }}</span></div>
+        <div class="stat"><b>{{ metrics['false_alarms'] }}</b><span>{{ t('false_alarms') }}</span></div>
+        <div class="stat"><b>{{ metrics['missed_attacks'] }}</b><span>{{ t('missed') }}</span></div>
+      </div>
+      <p class="muted small">{{ t('train_size') }}: {{ metrics['train_size'] }} ·
+        {{ t('test_size') }}: {{ metrics['test_size'] }} ·
+        {{ t('threshold') }}: {{ '%.0f%%'|format(metrics['threshold']*100) }}</p>
+      <p class="muted small">{{ t('synthetic_note') }}</p>
+      <h3>{{ t('what_if') }}</h3>
+      <div class="table-scroll"><table>
+        <tr><th>{{ t('threshold') }}</th><th>{{ t('precision') }}</th>
+            <th>{{ t('recall') }}</th><th>{{ t('false_alarms') }}</th>
+            <th>{{ t('missed') }}</th></tr>
+        {% for w in what_if %}
+        <tr{% if w['threshold'] == threshold %} style="font-weight:bold"{% endif %}>
+          <td>{{ '%.0f%%'|format(w['threshold']*100) }}</td>
+          <td>{{ '%.3f'|format(w['precision']) }}</td>
+          <td>{{ '%.3f'|format(w['recall']) }}</td>
+          <td>{{ w['false_alarms'] }}</td><td>{{ w['missed_attacks'] }}</td></tr>
+        {% endfor %}
+      </table></div>
+    </div>
+  </div>
+</div>
+</div>
+</main>
+<script>
+  window.CG_LANG = "{{ lang }}";
+  window.CG_STRINGS = {
+    dark: "{{ t('dark') }}", light: "{{ t('light') }}",
+    identified: "{{ t('identified') }}",
+    insufficient: "{{ t('insufficient') }}",
+    match: "{{ t('match') }}", rows: "{{ t('matched_rows') }}",
+    session: "{{ t('session') }}", done: "{{ t('scenario_done') }}",
+    summary: "{{ t('scenario_summary') }}",
+    resetDone: "{{ t('reset_done') }}"
+  };
+</script>
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+</body>
+</html>

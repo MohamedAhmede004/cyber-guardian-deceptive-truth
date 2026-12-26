@@ -1,0 +1,215 @@
+<div class="card" id="sessions">
+  <h2>{{ t('sessions') }}</h2>
+  {% if sessions %}
+  <div class="table-scroll"><table>
+    <tr><th>{{ t('session') }}</th><th>{{ t('kind') }}</th>
+        <th>{{ t('username') }}</th><th>{{ t('goal') }}</th>
+        <th>{{ t('risk') }}</th><th>{{ t('status') }}</th>
+        <th>{{ t('device') }}</th><th>{{ t('total_out') }}</th>
+        <th>{{ t('created') }}</th></tr>
+    {% for s in sessions %}
+    <tr>
+      <td><a href="/admin?session={{ s['id'] }}"><strong>{{ s['label'] }}</strong></a>
+        {% if s['source_session_id'] %}<br><span class="muted small">
+          {{ t('source_session') }} {{ labels.get(s['source_session_id'], '?') }}
+        </span>{% endif %}</td>
+      <td>{{ t('kind_' + s['kind']) }}</td>
+      <td class="mono">{{ s['username'] }}</td>
+      <td>{{ t('goal_' + s['goal']) }}</td>
+      <td><div class="flex" style="gap:8px">
+        <span>{{ '%.0f%%'|format(s['risk']*100) }}</span>
+        <span class="risk-bar"><span class="risk-fill {{ 'hot' if s['risk'] >= threshold else ('warm' if s['risk'] >= 0.45 else '') }}"
+          style="display:block;width:{{ (s['risk']*100)|round }}%"></span></span>
+      </div></td>
+      <td><span class="tag {{ 'critical' if s['status'] == 'blocked' else 'ok' }}">
+        {{ t('status_' + s['status']) }}</span></td>
+      <td>{{ t('device_isolated') if s['device_state'] == 'isolated' else t('device_normal') }}</td>
+      <td>{{ s['total_out_bytes'] }} B</td>
+      <td class="small muted"><span class="ltr-num">{{ s['created_at'] }}</span></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">{{ t('no_sessions') }}</p>{% endif %}
+</div>
+
+{% if selected %}
+<div class="grid cols-2">
+  <div class="card">
+    <h2>{{ t('session') }} {{ selected['label'] }} — {{ t('risk_reasons') }}</h2>
+    <p>{{ t('risk') }}: <strong class="ltr-num">{{ '%.1f%%'|format(selected['risk']*100) }}</strong>
+       · {{ t('threshold') }}: {{ '%.0f%%'|format(threshold*100) }}
+       · {{ t('goal') }}: {{ t('goal_' + selected['goal']) }}</p>
+    {% if detail['reasons'] %}
+    <ul>{% for r in detail['reasons'] %}<li>{{ t(r) }}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">—</p>{% endif %}
+    {% if selected['blocked_reason'] %}
+    <p class="error">{{ selected['blocked_reason'] }}</p>{% endif %}
+    <h3>{{ t('decoy_files') }}</h3>
+    {% if detail['decoys'] %}
+    <table><tr><th>{{ t('file') }}</th><th>{{ t('opened') }}</th>
+      <th>{{ t('downloaded') }}</th></tr>
+      {% for d in detail['decoys'] %}
+      <tr><td class="mono">{{ d['filename'] }}</td>
+        <td>{{ t('yes') if d['opened'] else t('no') }}</td>
+        <td>{{ t('yes') if d['downloaded'] else t('no') }}</td></tr>
+      {% endfor %}</table>
+    {% else %}<p class="muted">—</p>{% endif %}
+    <h3>{{ t('chat_history') }}</h3>
+    {% if detail['chat'] %}
+    <div class="table-scroll"><table>
+      <tr><th></th><th>{{ t('message') }}</th><th>{{ t('chat_source') }}</th></tr>
+      {% for m in detail['chat'] %}
+      <tr><td>{{ t('you') if m['role'] == 'user' else t('it_employee') }}</td>
+        <td>{{ m['text'] }}</td>
+        <td>{% if m['source'] %}<span class="tag">
+          {{ t('source_llm') if m['source'] == 'llm' else t('source_rules') }}
+        </span>{% endif %}</td></tr>
+      {% endfor %}</table></div>
+    {% else %}<p class="muted">—</p>{% endif %}
+  </div>
+
+  <div class="card" id="alerts">
+    <h2>{{ t('alerts') }}</h2>
+    {% if alerts %}
+    <div class="table-scroll"><table>
+      <tr><th>{{ t('session') }}</th><th>{{ t('level') }}</th>
+          <th>{{ t('message') }}</th><th>{{ t('time') }}</th></tr>
+      {% for a in alerts %}
+      <tr><td>{{ a['label'] or '-' }}</td>
+        <td><span class="tag {{ a['level'] }}">{{ a['level'] }}</span></td>
+        <td>{{ a['message'] }}</td>
+        <td class="small muted"><span class="ltr-num">{{ a['ts'] }}</span></td></tr>
+      {% endfor %}</table></div>
+    {% else %}<p class="muted">—</p>{% endif %}
+  </div>
+</div>
+
+<div class="grid cols-2">
+  <div class="card" id="timeline">
+    <div class="flex">
+      <h2 style="margin:0;border:0;padding:0">{{ t('timeline') }} —
+        {{ t('session') }} {{ selected['label'] }}</h2>
+      <span class="spacer"></span>
+      <button class="btn small secondary" id="replayBtn" type="button">
+        {{ t('replay') }} · {{ t('play') }}</button>
+    </div>
+    <ul class="timeline" id="timelineList" style="margin-top:12px">
+      {% for e in detail['events'] %}
+      <li><span class="ts ltr-num">{{ e['ts'] }}</span><br>{{ e['detail'] }}
+        {% if e['mitre'] %}<br><span class="tag mono">{{ e['mitre'] }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div>
+    <div class="card" id="network">
+      <h2>{{ t('network') }}</h2>
+      {% if detail['network'] %}
+      <div class="table-scroll"><table>
+        <tr><th>{{ t('destination') }}</th><th>{{ t('bytes_out') }}</th>
+            <th>{{ t('suspicious') }}</th><th>{{ t('detail') }}</th></tr>
+        {% for n in detail['network'] %}
+        <tr><td class="mono">{{ n['destination'] }}</td>
+          <td>{{ n['bytes_out'] }}</td>
+          <td>{{ t('yes') if n['suspicious'] else t('no') }}</td>
+          <td class="small">{{ n['note'] }}</td></tr>
+        {% endfor %}</table></div>
+      {% else %}<p class="muted">—</p>{% endif %}
+    </div>
+
+    <div class="card">
+      <h2>{{ t('relationships') }}</h2>
+      <svg viewBox="0 0 520 150" style="width:100%;height:auto" role="img">
+        {% set attackers = sessions|selectattr('kind', 'equalto', 'attacker')|list %}
+        {% for s in attackers %}
+          {% set x = 60 + loop.index0 * 110 %}
+          {% if s['source_session_id'] %}
+            {% for other in attackers %}
+              {% if other['id'] == s['source_session_id'] %}
+              <line x1="{{ 60 + loop.index0 * 110 }}" y1="60" x2="{{ x }}" y2="60"
+                    stroke="var(--danger)" stroke-width="2" marker-end="url(#arrow)"/>
+              <text x="{{ (60 + loop.index0 * 110 + x)//2 }}" y="48"
+                    text-anchor="middle" fill="var(--muted)" font-size="11">copy</text>
+              {% endif %}
+            {% endfor %}
+          {% endif %}
+          <circle cx="{{ x }}" cy="60" r="24" fill="var(--surface-high)"
+                  stroke="{{ 'var(--danger)' if s['status'] == 'blocked' else 'var(--accent)' }}"
+                  stroke-width="2"/>
+          <text x="{{ x }}" y="66" text-anchor="middle" fill="var(--text)"
+                font-size="16" font-weight="bold">{{ s['label'] }}</text>
+          <text x="{{ x }}" y="106" text-anchor="middle" fill="var(--muted)"
+                font-size="11">{{ '%.0f%%'|format(s['risk']*100) }}</text>
+        {% endfor %}
+        <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7"
+                      refY="3" orient="auto">
+          <path d="M0,0 L7,3 L0,6" fill="none" stroke="var(--danger)"/>
+        </marker></defs>
+      </svg>
+      {% if not attackers %}<p class="muted">{{ t('no_sessions') }}</p>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card" id="fingerprints">
+  <h2>{{ t('fingerprints') }} — {{ t('session') }} {{ selected['label'] }}</h2>
+  {% if detail['fingerprints'] %}
+  <div class="table-scroll"><table>
+    <tr><th>{{ t('dataset') }}</th><th>{{ t('row') }}</th><th>{{ t('name') }}</th>
+        <th>{{ t('field') }}</th><th>{{ t('original') }}</th>
+        <th>{{ t('marked') }}</th></tr>
+    {% for f in detail['fingerprints'] %}
+    <tr><td>{{ f['dataset'] }}</td><td>{{ f['row_key'] }}</td>
+      <td>{{ f['row_name'] }}</td><td class="mono">{{ f['field'] }}</td>
+      <td>{{ f['original_value']|int }}</td>
+      <td><strong>{{ f['marked_value']|int }}</strong></td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">—</p>{% endif %}
+</div>
+{% endif %}
+
+{% if selected and detail['twin'] %}
+<div class="card" id="twin">
+  <h2>{{ t('twin') }} — {{ t('session') }} {{ selected['label'] }}</h2>
+  <p class="muted small">{{ t('twin_note') }}</p>
+  <p><strong>{{ detail['twin']['simulations'] }}</strong> {{ t('twin_simulations') }} ·
+     <strong>{{ detail['twin']['reached_decoy_count'] }}</strong> {{ t('twin_reached') }} ·
+     <strong>{{ detail['twin']['blocked_count'] }}</strong> {{ t('twin_blocked') }}</p>
+  <p>{{ t('twin_next') }}: <strong>{{ detail['twin']['predicted_next'] }}</strong>
+     ({{ (detail['twin']['predicted_probability'] * 100)|round|int }}%)</p>
+  <h3>{{ t('twin_weakest') }}</h3>
+  <div class="table-scroll"><table>
+    <tr><th>{{ t('twin_goal') }}</th><th>{{ t('twin_pace') }}</th>
+        <th>{{ t('twin_exfil') }}</th><th>{{ t('twin_progress') }}</th>
+        <th>{{ t('twin_blocked_at') }}</th><th>{{ t('twin_risk') }}</th></tr>
+    {% for r in detail['twin']['weakest'] %}
+    <tr><td>{{ r['goal'] }}</td><td>{{ r['pace'] }}</td><td>{{ r['exfil'] }}</td>
+        <td>{{ r['progress'] }}/4</td><td>{{ r['blocked_at'] }}</td>
+        <td>{{ (r['final_risk'] * 100)|round|int }}%</td></tr>
+    {% endfor %}
+  </table></div>
+  <p><button class="btn small" type="button"
+        data-twin-policies="{{ selected['id'] }}">{{ t('twin_add_policies') }}</button></p>
+</div>
+{% endif %}
+
+<div class="card" id="policies">
+  <h2>{{ t('policies') }}</h2>
+  <p class="muted small">{{ t('policy_note') }}</p>
+  {% for p in policies %}
+  <div class="flex" style="border-bottom:1px solid var(--border);padding:9px 0">
+    <div style="flex:1;min-width:200px"><strong>{{ p['name'] }}</strong>
+      <div class="muted small">{{ p['description'] }}</div></div>
+    <span class="tag {{ 'ok' if p['status'] == 'approved' else ('critical' if p['status'] == 'rejected' else 'medium') }}">
+      {{ t(p['status']) }}</span>
+    {% if p['status'] == 'pending' %}
+    <button class="btn small" type="button"
+            data-policy="{{ p['id'] }}" data-action="approve">{{ t('approve') }}</button>
+    <button class="btn small secondary" type="button"
+            data-policy="{{ p['id'] }}" data-action="reject">{{ t('reject') }}</button>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="t" content="{{ csrf }}">
+<title>MAINT-04 - Maintenance Console</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/console.css') }}">
+</head>
+<body>
+<div class="frame">
+  <div class="titlebar">NileSoft Maintenance Console v2.3 &nbsp;-&nbsp; MAINT-04</div>
+  <pre id="out">NileSoft Technologies - Internal Maintenance System
+Build 2.3.1 (2019-11-04)   Host: MAINT-04   Uptime: 412 days
+Authorized use only. All sessions are logged by IT.
+Type 'help' for available commands. Type 'login &lt;user&gt; &lt;pass&gt;' to sign in.
+</pre>
+  <form id="cmdline" autocomplete="off">
+    <span id="prompt">{{ prompt }}</span>
+    <input id="cmd" type="text" autofocus spellcheck="false"
+           aria-label="command">
+  </form>
+  <input id="picker" type="file" hidden>
+</div>
+<script src="{{ url_for('static', filename='js/console.js') }}"></script>
+</body>
+</html>
